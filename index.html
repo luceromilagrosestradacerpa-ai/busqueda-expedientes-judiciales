@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CEJ - Búsqueda de Expedientes Judiciales | Poder Judicial del Perú</title>
+  <meta name="description" content="Consulta de Expedientes Judiciales del Poder Judicial del Perú. Acceso interactivo y formal al expediente de reposición laboral de la Corte de Puno.">
+  <link rel="stylesheet" href="styles.css">
+  <!-- Google Fonts: Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- QRCode.js para generación de códigos QR en tiempo real -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+</head>
+<body>
+
+  <!-- ==========================================
+       PANTALLA DE ACCESO (LOGIN & CAPTCHA)
+       ========================================== -->
+  <div class="access-screen" id="accessScreen">
+    <div class="access-card">
+      <div class="access-header">
+        <div class="national-shield">🇵🇪</div>
+        <h2>PODER JUDICIAL DEL PERÚ</h2>
+        <p class="access-subtitle">Sistema de Consulta de Expedientes Judiciales (CEJ)</p>
+      </div>
+
+      <div class="access-tabs">
+        <button class="access-tab active" id="btnAccessTabCaptcha" onclick="switchAccessMethod('captcha')">Verificación por Captcha</button>
+        <button class="access-tab" id="btnAccessTabPassword" onclick="switchAccessMethod('password')">Clave Institucional</button>
+      </div>
+
+      <!-- Formulario Captcha -->
+      <div class="access-form-body" id="captchaFormBody">
+        <p class="form-hint">Resuelva el captcha oficial para acceder al sistema público de consultas.</p>
+        
+        <div class="captcha-box-container">
+          <canvas id="captchaCanvas" width="180" height="50"></canvas>
+          <button class="btn-refresh-captcha" id="refreshCaptchaBtn" title="Refrescar código" type="button">
+            🔄
+          </button>
+        </div>
+
+        <div class="form-group">
+          <label for="captchaInput">Ingrese el código de la imagen:</label>
+          <input type="text" id="captchaInput" class="form-control" placeholder="Ej. A8B3" autocomplete="off" maxlength="6">
+        </div>
+      </div>
+
+      <!-- Formulario Contraseña -->
+      <div class="access-form-body hidden" id="passwordFormBody">
+        <p class="form-hint">Ingrese la clave de seguridad otorgada por la Corte Superior de Justicia.</p>
+        
+        <div class="form-group">
+          <label for="systemPassword">Contraseña de Seguridad:</label>
+          <input type="password" id="systemPassword" class="form-control" placeholder="••••••••" autocomplete="off">
+        </div>
+        <p class="password-tip">Nota: La clave demo es <strong>CEJ2026</strong></p>
+      </div>
+
+      <div class="access-actions">
+        <button class="btn-primary btn-block" id="btnAccessSubmit">
+          🔓 Validar e Ingresar
+        </button>
+        <button class="btn-block" id="btnAccessDemoQuick" style="margin-top: 10px; background: linear-gradient(135deg, var(--color-secondary) 0%, var(--color-secondary-dark) 100%); color: var(--color-primary); padding: 12px; border-radius: var(--border-radius-md); font-weight: 700; font-size: 0.95rem; box-shadow: var(--shadow-sm); display: flex; align-items: center; justify-content: center; gap: 8px;">
+          ⚡ Acceso Rápido Demo (Un Clic)
+        </button>
+      </div>
+
+      <div id="accessErrorMessage" class="access-error-msg hidden">
+        ❌ Código captcha o contraseña incorrectos. Intente de nuevo.
+      </div>
+
+      <div class="access-footer">
+        <span>© 2026 Poder Judicial del Perú • Dirección de Tecnologías de la Información</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       PANTALLA DE BÚSQUEDA DE EXPEDIENTES (POST-LOGIN)
+       ========================================== -->
+  <div class="search-screen hidden" id="searchScreen">
+    <div class="search-card">
+      <div class="search-header">
+        <div class="national-shield">🇵🇪</div>
+        <h2>BÚSQUEDA DE EXPEDIENTES CEJ</h2>
+        <p class="search-subtitle">Consulta de Expedientes Judiciales</p>
+      </div>
+
+      <div class="search-form">
+        <p class="form-hint">Ingrese el número de expediente que desea consultar para acceder a su línea de tiempo.</p>
+        <div class="form-group">
+          <label for="expedienteSearchInput">Número de Expediente:</label>
+          <input type="text" id="expedienteSearchInput" class="form-control text-large" placeholder="Ej. 00170-2023-0-2101-JR-LA-01" value="00170-2023-0-2101-JR-LA-01" autocomplete="off" style="text-align: center; font-weight: 700; font-size: 1.1rem; border-color: var(--color-secondary);">
+        </div>
+        <button class="btn-primary btn-block" id="btnConsultarExpediente" style="margin-top: 15px;">
+          🔍 Consultar Expediente
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       APLICACIÓN PRINCIPAL (PORTAL CEJ)
+       ========================================== -->
+  <div class="app-container hidden" id="appContainer">
+    
+    <!-- CABECERA INSTITUCIONAL -->
+    <header class="app-header">
+      <div class="header-branding">
+        <div class="header-logo">
+          <div class="shield-gold">🇵🇪</div>
+        </div>
+        <div class="header-titles">
+          <h1>PODER JUDICIAL DEL PERÚ</h1>
+          <span>Consulta de Expedientes Judiciales (CEJ) • Corte Superior de Justicia</span>
+        </div>
+      </div>
+
+      <!-- NAVEGACIÓN PRINCIPAL (TABS) -->
+      <nav class="header-nav">
+        <button class="nav-btn active" id="btnTabTimeline" onclick="switchMainTab('timeline')">
+          <span class="nav-icon">📂</span> Expediente & Línea de Tiempo
+        </button>
+        <button class="nav-btn" id="btnTabNotifications" onclick="switchMainTab('notifications')">
+          <span class="nav-icon">📬</span> Central de Notificaciones
+          <span class="badge" id="notifBadgeCount">0</span>
+        </button>
+        <button class="nav-btn" id="btnTabReniec" onclick="switchMainTab('reniec')">
+          <span class="nav-icon">👤</span> Consulta Ficha RENIEC
+        </button>
+      </nav>
+
+      <div class="header-user-info">
+        <span class="user-role-tag">Acceso Validado</span>
+        <button class="btn-logout" id="btnLogout" title="Salir del Sistema">🚪</button>
+      </div>
+    </header>
+
+    <!-- BANNER Y ESTADÍSTICAS -->
+    <section class="top-banner">
+      <div class="banner-content">
+        <h2 id="caseNumberTitle">Expediente N° 00170-2023-0-2101-JR-LA-01</h2>
+        <p>Materia: <strong>Reposición de Trabajador (Acción de Amparo / Laboral Ley 29497)</strong> | Sede: <strong>Corte de Puno (San Vicente)</strong></p>
+      </div>
+      <div class="banner-date">
+        <span class="date-label">Fecha del Sistema:</span>
+        <span class="date-value" id="currentDateDisplay">--/--/----</span>
+      </div>
+    </section>
+
+    <!-- CUERPO DE LA APP -->
+    <main class="app-body">
+      
+      <!-- ==========================================
+           TAB 1: LÍNEA DE TIEMPO DEL EXPEDIENTE
+           ========================================== -->
+      <section class="tab-content" id="tabContentTimeline">
+        
+        <div class="timeline-layout">
+          <!-- Columna Izquierda: Ficha Resumen del Caso -->
+          <div class="case-info-sidebar">
+            <div class="sidebar-card">
+              <h3>📋 Resumen del Expediente</h3>
+              
+              <div class="info-list">
+                <div class="info-item">
+                  <span class="info-label">Nro Expediente:</span>
+                  <span class="info-value text-bold text-primary" id="caseNumberSidebar">00170-2023-0-2101-JR-LA-01</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Materia:</span>
+                  <span class="info-value">Reposición Judicial y Pago de Beneficios Sociales</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Especialidad:</span>
+                  <span class="info-value">Laboral (Nueva Ley Procesal del Trabajo 29497)</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Juzgado:</span>
+                  <span class="info-value">1° Juzgado Especializado de Trabajo - Sede Puno</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Juez / Ponente:</span>
+                  <span class="info-value text-bold">Dr. Carlos Alberto Huamán Mamani</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Demandante (Actor):</span>
+                  <span class="info-value text-bold text-success"><span class="blurred-text" title="Datos protegidos por Ley N° 29733">HUGO DURAN ALMANZA AYCAYA</span></span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Demandado (Opositor):</span>
+                  <span class="info-value text-bold text-danger">Consorcio Constructor San Vicente &amp; Municipalidad de Puno</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Fecha de Inicio:</span>
+                  <span class="info-value">12/01/2023</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Estado Procesal:</span>
+                  <span class="info-value status-tag success">Sentenciado - En Ejecución de Reposición</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Widget Informativo -->
+            <div class="sidebar-card helper-card">
+              <h4>💡 Carga de Documentos</h4>
+              <p>El sistema admite la subida manual de documentos en PDF o imágenes. Use el botón <strong>"Subir Archivo"</strong> en cualquier resolución para reemplazar el archivo judicial oficial por su propio documento de Drive o archivo local.</p>
+            </div>
+          </div>
+
+          <!-- Columna Derecha: Línea de Tiempo Activa -->
+          <div class="timeline-panel">
+            <div class="panel-header">
+              <h3>📂 Actuaciones y Línea de Tiempo del Proceso</h3>
+              <div class="panel-actions">
+                <span class="timeline-counter">30 Documentos Registrados</span>
+              </div>
+            </div>
+
+            <!-- Contenedor de la línea de tiempo -->
+            <div class="vertical-timeline-container" id="timelineContainer">
+              <!-- Cargado por JavaScript -->
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+
+      <!-- ==========================================
+           TAB 2: CENTRAL DE NOTIFICACIONES
+           ========================================== -->
+      <section class="tab-content hidden" id="tabContentNotifications">
+        
+        <div class="notifications-layout">
+          <div class="notifications-header">
+            <div class="notif-header-title">
+              <h2>📬 Casilla Electrónica de Notificaciones (SINOE)</h2>
+              <p>Historial centralizado de todas las Cédulas de Notificación emitidas para las partes en el proceso.</p>
+            </div>
+            
+            <div class="notif-actions" style="margin-top: 15px; display: flex; gap: 15px; align-items: center; justify-content: space-between; flex-wrap: wrap; width: 100%;">
+              <div class="notif-filter-bar" style="margin-bottom: 0;">
+                <span class="filter-label">Filtrar por Destinatario:</span>
+                <button class="btn-filter-notif active" id="btnFilterNotifAll" onclick="filterNotifications('all')">Todos</button>
+                <button class="btn-filter-notif" id="btnFilterNotifDem" onclick="filterNotifications('demandante')">Demandante (Durán)</button>
+                <button class="btn-filter-notif" id="btnFilterNotifDep" onclick="filterNotifications('demandado')">Demandado (San Vicente)</button>
+              </div>
+              <button class="btn-primary" id="btnUploadNotification" onclick="abrirSelectorSubidaNotif()" style="background: linear-gradient(135deg, var(--color-secondary) 0%, var(--color-secondary-dark) 100%); color: var(--color-primary); font-weight: 700; font-size: 0.9rem; padding: 10px 18px;">
+                📤 Subir Nueva Notificación
+              </button>
+            </div>
+          </div>
+
+          <!-- Lista de Notificaciones -->
+          <div class="notifications-grid" id="notificationsGrid">
+            <!-- Cargado por JavaScript -->
+          </div>
+        </div>
+
+      </section>
+
+
+      <!-- ==========================================
+           TAB 3: CONSULTA FICHA RENIEC
+           ========================================== -->
+      <section class="tab-content hidden" id="tabContentReniec">
+        
+        <div class="reniec-layout">
+          <div class="reniec-header">
+            <h2>👤 Registro Nacional de Identificación y Estado Civil (RENIEC)</h2>
+            <p>Servicio integrado de verificación de identidad para expedientes judiciales. Valide los datos biométricos de los implicados.</p>
+          </div>
+
+          <div class="reniec-search-box">
+            <div class="search-form-row">
+              <div class="form-group flex-1">
+                <label for="reniecDniSearch">Ingrese el Nro. de DNI o Nombre Completo:</label>
+                <div class="input-search-wrapper">
+                  <input type="text" id="reniecDniSearch" class="form-control text-large" placeholder="Escriba DNI o nombre de las partes procesales...">
+                  <button class="btn-search-reniec" id="btnReniecSearch">🔍 Buscar en RENIEC</button>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Sugerencias Rápidas -->
+            <div class="quick-dni-suggests">
+              <span class="suggest-label">Consultas sugeridas (Partes):</span>
+              <button class="btn-suggest-dni" onclick="fillReniecSearch('71000093')">Hugo Duran Almanza Aycaya (Demandante)</button>
+              <button class="btn-suggest-dni" onclick="fillReniecSearch('10459384')">Dr. Carlos Alberto Huamán Mamani (Juez)</button>
+            </div>
+          </div>
+
+          <!-- Contenedor Ficha Biométrica -->
+          <div class="reniec-result-container" id="reniecResultContainer">
+            <!-- Por defecto: Mensaje informativo -->
+            <div class="reniec-empty-state" id="reniecEmptyState">
+              <div class="reniec-shield-watermark">👤</div>
+              <h3>Ingrese un DNI o seleccione una sugerencia</h3>
+              <p>El sistema mostrará la ficha biométrica oficial de RENIEC con foto y datos civiles.</p>
+            </div>
+
+            <!-- Ficha Biométrica Activa (Oculta por defecto) -->
+            <div class="biometric-card hidden" id="reniecBiometricCard">
+              <div class="bio-card-header">
+                <div class="bio-header-seal">REPÚBLICA DEL PERÚ</div>
+                <h4>REGISTRO ÚNICO DE IDENTIFICACIÓN DE PERSONAS NATURALES</h4>
+                <span class="bio-card-subtitle">Ficha Biométrica RENIEC</span>
+              </div>
+              
+              <div class="bio-card-body">
+                <!-- Foto -->
+                <div class="bio-photo-column">
+                  <div class="bio-photo-frame">
+                    <img id="bioPhoto" src="" alt="Foto Biométrica">
+                  </div>
+                  <div class="bio-status-badge">VIGENTE</div>
+                </div>
+
+                <!-- Detalles Civiles -->
+                <div class="bio-details-column">
+                  <div class="bio-grid">
+                    <div class="bio-field">
+                      <span class="bio-label">Nro DNI:</span>
+                      <span class="bio-value text-bold text-primary" id="bioDni">--------</span>
+                    </div>
+                    <div class="bio-field">
+                      <span class="bio-label">Apellidos:</span>
+                      <span class="bio-value text-bold" id="bioApellidos">--------</span>
+                    </div>
+                    <div class="bio-field">
+                      <span class="bio-label">Nombres:</span>
+                      <span class="bio-value text-bold" id="bioNombres">--------</span>
+                    </div>
+                    <div class="bio-field">
+                      <span class="bio-label">Fecha Nacimiento:</span>
+                      <span class="bio-value" id="bioFechaNac">--------</span>
+                    </div>
+                    <div class="bio-field">
+                      <span class="bio-label">Sexo:</span>
+                      <span class="bio-value" id="bioSexo">--------</span>
+                    </div>
+                    <div class="bio-field">
+                      <span class="bio-label">Estado Civil:</span>
+                      <span class="bio-value" id="bioEstadoCivil">--------</span>
+                    </div>
+                    <div class="bio-field bio-full-width">
+                      <span class="bio-label">Domicilio / Dirección:</span>
+                      <span class="bio-value" id="bioDireccion">--------</span>
+                    </div>
+                    <div class="bio-field">
+                      <span class="bio-label">Grupo Votación:</span>
+                      <span class="bio-value" id="bioGrupoVotacion">--------</span>
+                    </div>
+                    <div class="bio-field">
+                      <span class="bio-label">Fecha Emisión:</span>
+                      <span class="bio-value" id="bioFechaEmision">--------</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Firma -->
+                <div class="bio-signature-column">
+                  <span class="bio-label text-center">Firma Digitalizada</span>
+                  <div class="bio-signature-frame">
+                    <div class="bio-sig-path" id="bioSignature">Firma digital</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="bio-card-footer">
+                <span>DOCUMENTO INFORMATIVO DE USO EXCLUSIVO PARA LA ADMINISTRACIÓN DE JUSTICIA</span>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+
+      </section>
+
+    </main>
+
+    <!-- PIE DE PÁGINA -->
+    <footer class="app-footer">
+      <div class="footer-left">
+        <strong>CORTE SUPERIOR DE JUSTICIA - SEDE DE TRABAJO DE PUNO</strong>
+        <p>Av. Deustua N° 450, Puno, Perú. Teléfono: (051) 364958</p>
+      </div>
+      <div class="footer-right">
+        <span>© 2026 Poder Judicial del Perú. Todos los derechos reservados.</span>
+      </div>
+    </footer>
+
+  </div>
+
+
+  <!-- ==========================================
+       VISOR DE DOCUMENTOS JUDICIALES (MODAL)
+       ========================================== -->
+  <div class="doc-viewer-modal hidden" id="docViewerModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title-wrapper">
+          <span class="modal-doc-id" id="viewerDocIndex">#00</span>
+          <h3 id="viewerDocTitle">Nombre del Documento</h3>
+        </div>
+        <div class="modal-header-actions">
+          <button class="btn-modal-action" id="btnModalPrint" title="Imprimir Documento">🖨️ Imprimir</button>
+          <button class="btn-modal-action" id="btnModalDownload" title="Descargar Documento">📥 Descargar</button>
+          <button class="btn-close-modal" id="btnModalClose" title="Cerrar">&times;</button>
+        </div>
+      </div>
+
+      <div class="modal-body" id="modalPrintArea">
+        
+        <!-- Contenedor del documento (Estructurado como resolución formal) -->
+        <div class="legal-document" id="legalDocumentContent">
+          <!-- El contenido de la resolución/demanda se genera de forma dinámica en JS -->
+        </div>
+
+      </div>
+
+      <div class="modal-footer">
+        <span class="footer-doc-stamp" id="viewerDocStamp">FIRMADO DIGITALMENTE POR PODER JUDICIAL DEL PERÚ - 2026</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       MODAL PARA SUBIR NOTIFICACIONES (NUEVO)
+       ========================================== -->
+  <div class="doc-viewer-modal hidden" id="uploadNotifModal" style="display: flex; align-items: center; justify-content: center; z-index: 10000; background-color: rgba(10, 25, 47, 0.85); backdrop-filter: blur(5px);">
+    <div class="modal-content" style="max-width: 500px; height: auto; min-height: unset; padding: 30px; background: #ffffff; border-radius: var(--border-radius-lg); box-shadow: var(--shadow-premium); border: 1px solid rgba(15, 42, 74, 0.1);">
+      <div class="modal-header" style="border-bottom: 2px solid #edf2f7; padding-bottom: 15px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+        <h3 style="color: var(--color-primary); font-weight: 700; margin: 0; font-size: 1.3rem; display: flex; align-items: center; gap: 8px;">📤 Registrar Cédula</h3>
+        <button class="btn-close-modal" id="btnUploadNotifClose" style="color: var(--color-text-light); font-size: 1.7rem; background: none; border: none; cursor: pointer; transition: color var(--transition-fast);" onclick="cerrarModalSubidaNotif()">&times;</button>
+      </div>
+      
+      <div class="modal-body" style="padding: 0; text-align: left;">
+        <div class="form-group" style="margin-bottom: 20px;">
+          <label for="notifUploadTitle" style="font-weight: 600; color: var(--color-text-dark); display: block; margin-bottom: 8px; font-size: 0.95rem;">Acto Notificado (Título):</label>
+          <input type="text" id="notifUploadTitle" class="form-control" placeholder="Ej. RESOLUCIÓN N° 12 (SENTENCIA DE VISTA)" value="Cédula de Notificación de Escrito" style="font-family: inherit;">
+        </div>
+        
+        <div class="form-group" style="margin-bottom: 20px;">
+          <label for="notifUploadRecipient" style="font-weight: 600; color: var(--color-text-dark); display: block; margin-bottom: 8px; font-size: 0.95rem;">Destinatario de la Notificación:</label>
+          <select id="notifUploadRecipient" class="form-control" style="cursor: pointer; font-family: inherit; -webkit-appearance: none; appearance: none; background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%23718096%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E'); background-repeat: no-repeat; background-position: right 16px top 50%; background-size: 12px auto; padding-right: 40px;">
+            <option value="demandante">Demandante: HUGO DURAN ALMANZA AYCAYA</option>
+            <option value="demandado">Demandado: Consorcio Constructor San Vicente</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 25px;">
+          <span style="font-weight: 600; color: var(--color-text-dark); display: block; margin-bottom: 8px; font-size: 0.95rem;">Archivo Seleccionado:</span>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <button class="btn-primary" onclick="activarSelectorArchivoNotif()" style="font-size: 0.9rem; padding: 10px 15px; background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-light) 100%);">📄 Seleccionar...</button>
+            <span id="notifSelectedFileName" style="font-size: 0.9rem; color: var(--color-text-light); font-style: italic;">Ninguno</span>
+          </div>
+        </div>
+      </div>
+      
+      <div class="modal-footer" style="border-top: 1px solid #edf2f7; padding-top: 15px; margin-top: 20px; display: flex; justify-content: flex-end; gap: 12px;">
+        <button class="btn-primary" style="background: linear-gradient(135deg, #718096 0%, #4a5568 100%); color: white; border: none; padding: 10px 20px; border-radius: var(--border-radius-md); font-weight: 600;" onclick="cerrarModalSubidaNotif()">Cancelar</button>
+        <button class="btn-primary" id="btnConfirmNotifUpload" onclick="confirmarSubidaNotif()" style="padding: 10px 20px;" disabled>Confirmar y Cargar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       MODAL PARA SUBIR DOCUMENTOS DE LÍNEA DE TIEMPO
+       ========================================== -->
+  <div class="doc-viewer-modal hidden" id="uploadTimelineModal" style="display: flex; align-items: center; justify-content: center; z-index: 10000; background-color: rgba(10, 25, 47, 0.85); backdrop-filter: blur(5px);">
+    <div class="modal-content" style="max-width: 500px; height: auto; min-height: unset; padding: 30px; background: #ffffff; border-radius: var(--border-radius-lg); box-shadow: var(--shadow-premium); border: 1px solid rgba(15, 42, 74, 0.1);">
+      <div class="modal-header" style="border-bottom: 2px solid #edf2f7; padding-bottom: 15px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+        <h3 id="timelineModalHeaderTitle" style="color: var(--color-primary); font-weight: 700; margin: 0; font-size: 1.3rem; display: flex; align-items: center; gap: 8px;">📤 Cargar Documento Judicial</h3>
+        <button class="btn-close-modal" id="btnUploadTimelineClose" style="color: var(--color-text-light); font-size: 1.7rem; background: none; border: none; cursor: pointer; transition: color var(--transition-fast);" onclick="cerrarModalSubidaTimeline()">&times;</button>
+      </div>
+      
+      <div class="modal-body" style="padding: 0; text-align: left;">
+        <div class="form-group" style="margin-bottom: 20px;">
+          <label for="timelineUploadTitle" style="font-weight: 600; color: var(--color-text-dark); display: block; margin-bottom: 8px; font-size: 0.95rem;">Título del Documento:</label>
+          <input type="text" id="timelineUploadTitle" class="form-control" placeholder="Ej. ESCRITO N° 01: DEMANDA LABORAL" style="font-family: inherit;">
+        </div>
+        
+        <div class="form-group" style="margin-bottom: 20px;">
+          <label for="timelineUploadDesc" style="font-weight: 600; color: var(--color-text-dark); display: block; margin-bottom: 8px; font-size: 0.95rem;">Descripción:</label>
+          <textarea id="timelineUploadDesc" class="form-control" placeholder="Ej. Escrito de subsanación de demanda..." style="font-family: inherit; resize: vertical; min-height: 80px;"></textarea>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 25px;">
+          <span style="font-weight: 600; color: var(--color-text-dark); display: block; margin-bottom: 8px; font-size: 0.95rem;">Archivo Seleccionado:</span>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <button class="btn-primary" onclick="activarSelectorArchivoTimeline()" style="font-size: 0.9rem; padding: 10px 15px; background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-light) 100%);">📄 Seleccionar...</button>
+            <span id="timelineSelectedFileName" style="font-size: 0.9rem; color: var(--color-text-light); font-style: italic;">Ninguno</span>
+          </div>
+        </div>
+      </div>
+      
+      <div class="modal-footer" style="border-top: 1px solid #edf2f7; padding-top: 15px; margin-top: 20px; display: flex; justify-content: flex-end; gap: 12px;">
+        <button class="btn-primary" style="background: linear-gradient(135deg, #718096 0%, #4a5568 100%); color: white; border: none; padding: 10px 20px; border-radius: var(--border-radius-md); font-weight: 600;" onclick="cerrarModalSubidaTimeline()">Cancelar</button>
+        <button class="btn-primary" id="btnConfirmTimelineUpload" onclick="confirmarSubidaTimeline()" style="padding: 10px 20px;" disabled>Confirmar y Cargar</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==========================================
+       ASISTENTE VIRTUAL ASVIJ (HÁMSTER)
+       ========================================== -->
+  <div class="asvij-widget" id="asvijWidget">
+    
+    <!-- Ventana de Chat (Oculta por defecto) -->
+    <div class="asvij-chat-box hidden" id="asvijChatBox">
+      
+      <div class="chat-header">
+        <div class="chat-avatar-mini">
+          <img src="" id="asvijMiniPhoto" alt="AsViJ">
+        </div>
+        <div class="chat-header-info">
+          <h4>AsViJ</h4>
+          <span>Asistente Virtual Judicial 🐹</span>
+        </div>
+        <button class="btn-close-chat" id="btnCloseChat">&times;</button>
+      </div>
+
+      <!-- Cuerpo del Chat (Mensajes) -->
+      <div class="chat-messages" id="chatMessages">
+        <div class="chat-bubble bot">
+          ¡Hola! Soy <strong>AsViJ</strong>, tu Asistente Virtual Judicial hámster. 🐹⚖️
+          Estoy aquí para resolver tus dudas sobre este expediente de reposición laboral, las notificaciones y los términos jurídicos.
+          ¿En qué puedo ayudarte hoy?
+        </div>
+      </div>
+
+      <!-- Entrada de Texto -->
+      <div class="chat-input-area">
+        <input type="text" id="chatInputText" placeholder="Escribe tu consulta aquí..." autocomplete="off">
+        <button id="btnChatSend">➡️</button>
+      </div>
+
+      <!-- Sugerencias de Preguntas -->
+      <div class="chat-suggestions">
+        <button class="suggest-btn" onclick="sendSuggestedMessage('¿En qué estado está el expediente?')">Estado del expediente</button>
+        <button class="suggest-btn" onclick="sendSuggestedMessage('¿Qué es un apercibimiento?')">¿Qué es apercibimiento?</button>
+        <button class="suggest-btn" onclick="sendSuggestedMessage('¿Cuáles son los 30 documentos?')">Ver lista de documentos</button>
+        <button class="suggest-btn" onclick="sendSuggestedMessage('¿Dónde veo las notificaciones?')">Ver notificaciones</button>
+      </div>
+
+    </div>
+
+    <!-- Botón Flotante del Asistente -->
+    <div class="asvij-trigger-btn" id="asvijTriggerBtn" title="Hablar con AsViJ - Asistente Judicial">
+      <div class="asvij-avatar-container">
+        <img src="" id="asvijMainPhoto" alt="AsViJ Mascot">
+        <span class="asvij-badge-pulse"></span>
+      </div>
+      <div class="asvij-tooltip">¿Dudas? ¡Pregúntame! 🐹</div>
+    </div>
+
+  </div>
+
+  <!-- Input file oculto global para subir archivos a la línea de tiempo -->
+  <input type="file" id="globalTimelineFileInput" accept=".pdf,image/*,.docx,.txt" class="hidden">
+
+  <!-- Input file oculto global para subir archivos a las notificaciones SINOE -->
+  <input type="file" id="globalNotifFileInput" accept=".pdf,image/*,.docx,.txt" class="hidden">
+
+  <!-- Script de la aplicación -->
+  <script src="app.js" defer></script>
+
+</body>
+</html>
